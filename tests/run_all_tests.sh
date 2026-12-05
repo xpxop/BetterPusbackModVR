@@ -16,6 +16,7 @@ for runner in \
     run_interface_mode_tests.sh \
     run_translation_catalog_tests.sh \
     run_ui_click_sound_tests.sh \
+    run_version_check_tests.sh \
     run_ground_ops_window_state_tests.sh \
     run_planner_cache_tests.sh \
     run_procedure_segments_tests.sh \

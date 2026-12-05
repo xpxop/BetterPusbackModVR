@@ -42,10 +42,11 @@
 #include "xplane.h"
 
 #include "xp_img_window.h"
+#include "version_check.h"
 
+/* This fork's releases; upstream tags (e.g. "v1.16") are older than ours. */
 #define GITURL                                                                 \
-  "https://api.github.com/repos/olivierbutler/BetterPusbackMod/releases/"      \
-  "latest"
+  "https://api.github.com/repos/xpxop/BetterPusbackModVR/releases/latest"
 
 #define DL_TIMEOUT 5L /* seconds */
 #define MAX_VERSION_BF_SIZE 32000
@@ -1677,7 +1678,7 @@ void fetchGitVersion(void) {
     } else {
       parse_response(response.response, gitHubVersion.version);
       gitHubVersion.new_version_available =
-          (strcmp(gitHubVersion.version, BP_PLUGIN_VERSION) != 0);
+          bp_version_is_newer(gitHubVersion.version, BP_PLUGIN_VERSION);
       logMsg(BP_INFO_LOG 
           "current version %s / new available version %s / update available %s",
           BP_PLUGIN_VERSION, gitHubVersion.version,

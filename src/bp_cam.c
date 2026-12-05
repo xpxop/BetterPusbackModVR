@@ -2884,7 +2884,7 @@ bp_cam_start(void)
     updateAvailable = getPluginUpdateStatus();
     if (updateAvailable != NULL)
     {
-        snprintf(update_message, sizeof(update_message), "New version of BetterPushBack available: %s (Use SkunkCrafts Updater to update)", updateAvailable);
+        snprintf(update_message, sizeof(update_message), "New version of BetterPushBack available: %s (download: github.com/xpxop/BetterPusbackModVR/releases)", updateAvailable);
         init_bottom_msg(update_message);
     }
 
