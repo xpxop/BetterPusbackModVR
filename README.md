@@ -221,6 +221,8 @@ builds on the work above. Contributions by xpxop (2026), under the same CDDL
 - libacfutils crash handler enabled (backtraces in `Log.txt`), map planner
   fixes, unit tests.
 
+Release history: see [`CHANGELOG.md`](CHANGELOG.md).
+
 Files written for this fork carry "Copyright 2026 xpxop"; existing files that
 were changed carry "Portions Copyright 2026 xpxop". These contributions were
 co-authored with Claude Code (Anthropic's AI coding assistant) and designed,
