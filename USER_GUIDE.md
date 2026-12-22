@@ -66,16 +66,17 @@ happening.
   until the pilot shows it again, but opens automatically at the next simulator
   start.
 
-At simulator start, Ground Operations is visible while the aircraft is stopped
-on the ground. Outside an active operation, it automatically hides once the
-aircraft begins taxiing and restores when the aircraft stops. This applies to GA
-aircraft and airliners. Using the show command while moving is a manual override
-that keeps the window visible until the pilot hides it again.
+At simulator start, Ground Operations is visible for eligible airliners while
+the aircraft is stopped on the ground. Outside an active operation, it
+automatically hides once the aircraft begins taxiing and restores when the
+aircraft stops. General-aviation aircraft do not display either operational
+interface. For an eligible airliner, using the show command while moving is a
+manual override that keeps the window visible until the pilot hides it again.
 
 Positions are remembered by window mode, monitor, and side. If a saved display
-is removed or resized, the window is recovered into a visible area.
-The last visible compact or expanded presentation is also remembered. A first
-install, or an older saved hidden state without that history, opens expanded.
+is removed or resized, the window is recovered into a visible area. Ground
+Operations always opens in the compact presentation at simulator start,
+regardless of its last presentation.
 
 The Preferences window provides **Standard**, **Large**, and **Extra large**
 Ground Operations sizes. The selected size scales the complete compact rail or
@@ -96,18 +97,20 @@ move the complete stack vertically. This is the original legacy placement
 control; the squares themselves are buttons and are not dragged directly.
 
 The global **Auto-expand for pilot actions** preference is off by default. When
-enabled, a compact visible rail expands when a new pilot action is required and
-collapses one second after that action is completed. The completed action
-collapses the expanded panel whether it was opened automatically or manually.
-It never reopens a hidden window. A second required action during the delay
-keeps the panel expanded. With the preference disabled, expand and collapse are
-entirely manual. Toggling the option takes effect immediately; select **Save
-preferences** to retain it across simulator starts.
+enabled, a compact visible rail expands when a new pilot action is required,
+except for **Call tug** and **Call tow back**, and collapses one second after
+that action is completed. The completed action collapses the expanded panel
+whether it was opened automatically or manually. It never reopens a hidden
+window. A second required action during the delay keeps the panel expanded.
+With the preference disabled, expand and collapse are entirely manual.
+Toggling the option takes effect immediately; select **Save preferences** to
+retain it across simulator starts.
 
-The global **Auto disconnect when done** preference controls the final
-post-push interaction for every aircraft and is remembered across simulator
-starts. It is off by default, preserving the manual disconnect and clear-signal
-acknowledgements described below.
+The per-aircraft **Auto disconnect when done** preference controls the final
+post-push interaction and is remembered across simulator starts. It is off by
+default, preserving the manual disconnect and clear-signal acknowledgements
+described below. Existing global values remain the fallback until an
+aircraft-specific choice is saved.
 
 ## 4. Normal pushback
 
@@ -207,7 +210,82 @@ signal. No further pilot action is required, but the tug still lowers, releases,
 moves to the selected side, presents its signals, and observes the same 15-second
 minimum clear-signal display before departure.
 
+### Fast Ground Handling
+
+The separate **Fast Ground Handling** preference removes artificial pauses,
+voice-message waits and timed handling animations, including lowering and
+disconnect after the parking-brake handoff. Tug travel and aircraft towing
+remain normal. Fast does not approve Disconnect or Acknowledge on the pilot's
+behalf; that remains the upstream interface/automatic-completion policy.
+
+On aircraft with a hydraulic parking-brake valve, BPB stops writing its own
+pedal request after the valve is closed and asks you to release any remaining
+pedal input. Lowering remains paused until the pedal readbacks are below the
+existing threshold and the parking brake remains secured. Aircraft with a
+mechanically locked/common brake keep the normal BPB hold through the immediate
+lowering animation because their parking-brake pressure is also reported as
+pedal pressure. Parking-brake loss restores BPB's hold. There is no
+timeout-based disconnect; use **Abort pushback** if an input never clears.
+
+### Pushback speed
+
+The separate **Pushback speed** selection, directly below Fast Ground
+Handling, offers **Normal (1x)**, **1.5x** and **2x**. Normal is the default.
+Choose **Save preferences** to keep the value across restarts. It applies to
+the next operation, not an operation already underway, and works independently
+of Fast Ground Handling, interface choice and saved-route preferences.
+Known active shared-cockpit connections retain normal speed. A movement fault
+stops automatic driving; use Stop to end from a stationary hold, or Abort.
+
+The selection speeds up movement along an automatic route, including turns,
+acceleration and deceleration. X-Plane's simulation rate does not change.
+It also applies to automatic Emergency Tow, but not manual towing, tug
+approach/departure, lifting or disconnect. Parking-brake checks and the
+handoff are unchanged. The factor applies to driving, not waiting for
+clearance or the pilot. Grip and braking distance can limit the time saved.
+Normal (1x) uses the original driving path.
+
+Saving/reloading preferences is blocked until the operation has fully ended,
+including after Stop while the tug is still disconnecting. A reload request
+that becomes unsafe before execution is discarded, not deferred until later.
+
+Diagnostic telemetry's existing `effective_max_*_speed_mps` values describe
+longitudinal cruising limits before dynamic limits, not guaranteed actual or
+tug speeds. Slave-side values are local and do not synchronize the master's
+factor. Distribution builds keep runtime telemetry disabled by default.
+When diagnostic recording is enabled, a changed movement profile starts a new
+CSV segment so its metadata stays correct across automatic/manual switches.
+
+### Tug model and articulated towbar (experimental)
+
+In **Preferences > Miscellaneous > Tug model**, choose **Automatic** (the
+default) to select a compatible tug at random, or select an installed model
+such as `TEVY-Towbar.tug` and Save. All aircraft, airport and model compatibility
+checks remain active. If the requested model is missing or incompatible, BPB
+reports the problem instead of silently substituting another model. Choose
+Automatic to return to the ordinary selection. Emergency Tow and shared cockpit
+always use automatic selection and do not support towbar models.
+
+The articulated towbar tractor keeps the aircraft on its own nose gear and
+uses the existing pushback controls, Fast Ground Handling and speed settings.
+It does not lift the gear or take ownership of nosewheel rotation. This is an
+experimental generic towbar model, not an aircraft-specific towing certification.
+See [Towbar design](TOWBAR_DESIGN.md) for geometry, credit and test coverage.
+
 ## 5. Saved routes
+
+The default-off **Legacy route recall** preference selects the original
+position/heading route cache in either interface. The empty planner recalls
+the nearest compatible route within 30 metres and 10 degrees automatically,
+without a gate-slot selection/replacement dialog. It does not replace an
+already prepared in-session plan. Routes are saved at pre-planned pushback
+start or once a late plan is accepted. Emergency Tow, slave and manual-push
+save exclusions remain. Calling the tug retains a completed pre-plan when
+this option is enabled. The original cache and the newer gate slots are
+separate: Legacy route recall never writes the newer slots.
+
+With Legacy route recall disabled, the upstream slot workflow below is
+unchanged.
 
 At a published airport start, BetterPushback can identify a gate or stand only
 when the live nosewheel position and heading uniquely match it within the
@@ -281,6 +359,15 @@ departure, BetterPushback returns to its normal cold-start state.
 
 ## 7. Commands and recovery
 
+### Migration from Classic Mode
+
+The old Classic preset is replaced by independent preferences. An enabled
+old preset initializes missing settings to **Legacy magic squares**, **Auto
+disconnect when done** on, **Display marshaller** off and **Legacy route
+recall** on. Existing explicit new settings take precedence; **Fast Ground
+Handling** is retained separately. The old preset is then marked inactive so
+later preference changes are not overwritten on restart.
+
 The most useful assignable commands are:
 
 | Command | Purpose |
@@ -320,7 +407,7 @@ The current owner-review candidate includes:
 - compact and expanded Ground Operations presentations, including pop-out and
   remembered multi-monitor placement;
 - explicit Call tug, Plan push, and brake gates, with manual disconnect and
-  clear-signal gates unless the global automatic option is enabled;
+  clear-signal gates unless automatic completion is enabled for the aircraft;
 - manual route planning with the legacy route-following behavior;
 - two guarded saved-route slots per matching gate/stand and aircraft profile;
 - Pause/Resume and safe End operation behavior;

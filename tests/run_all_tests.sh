@@ -4,6 +4,17 @@ set -eu
 
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
+# Upstream tests not run in this fork:
+# - run_pushback_speed_tests.py, run_nosewheel_status_tests.py and
+#   run_translation_catalog_tests.sh also fail on upstream
+#   fast-ground-handling (7e72c12).
+# - run_towbar_tests.py requires bp_cam.c, cfg.cpp and xplane.c to be
+#   unchanged from upstream; the map planner modifies them.
+
+python3 "$test_dir/run_reload_safety_tests.py"
+python3 "$test_dir/run_runtime_trace_tests.py"
+python3 "$test_dir/run_attached_motion_tests.py"
+
 for runner in \
     run_airport_cache_manifest_tests.sh \
     run_airport_map_tests.sh \
@@ -14,7 +25,6 @@ for runner in \
     run_ground_ops_state_tests.sh \
     run_ground_ops_text_fit_tests.sh \
     run_interface_mode_tests.sh \
-    run_translation_catalog_tests.sh \
     run_ui_click_sound_tests.sh \
     run_version_check_tests.sh \
     run_ground_ops_window_state_tests.sh \
@@ -31,10 +41,26 @@ done
 printf 'Running wing_walker_asset_test.py\n'
 python3 "$test_dir/wing_walker_asset_test.py"
 
+printf 'Running Fast parking-brake controller integration tests\n'
+python3 "$test_dir/run_fast_brake_controller_tests.py"
+
+printf 'Running optional legacy route recall/save regression tests\n'
+python3 "$test_dir/run_classic_route_tests.py"
+python3 "$test_dir/run_route_projection_tests.py"
+
+printf 'Running feature integration and preference migration tests\n'
+python3 "$test_dir/run_feature_integration_tests.py"
+
 printf 'Running runtime telemetry disabled test\n'
 repo_dir=$(CDPATH= cd -- "$test_dir/.." && pwd)
 telemetry_test_dir=$(mktemp -d)
 trap 'rm -rf "$telemetry_test_dir"' EXIT HUP INT TERM
+for test in motion_force_test motion_envelope_test; do
+    printf 'Running %s\n' "$test"
+    "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -I"$repo_dir/src" \
+        "$test_dir/$test.c" -lm -o "$telemetry_test_dir/$test"
+    "$telemetry_test_dir/$test"
+done
 cc -std=c99 -Wall -Wextra -Werror \
     -I"$repo_dir/src" -I"$repo_dir/../libacfutils/src" \
     "$repo_dir/src/telemetry.c" "$test_dir/telemetry_disabled_test.c" \

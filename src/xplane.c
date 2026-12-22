@@ -43,6 +43,9 @@
 
 #include "airport_cache_manifest.h"
 #include "bp.h"
+/* BP_TRACE_BEGIN */
+#include "trace.h"
+/* BP_TRACE_END */
 #include "bp_cam.h"
 #include "cab_view.h"
 #include "cfg.h"
@@ -201,6 +204,38 @@ static dr_t pb_set_remote_dr, pb_set_override_dr;
 static dr_cfg_t pb_set_remote_dr_cfg, pb_set_override_dr_cfg;
 static dr_t bp_groud_crew_audio_volume_dr;
 static dr_t wing_walker_signal_dr;
+/* BP_TRACE_BEGIN */
+static dr_t trace_enabled_dr, trace_status_dr, trace_dropped_dr;
+static int trace_enabled_value, trace_status_value, trace_dropped_value;
+
+static void
+trace_enabled_write(dr_t *dr, void *value)
+{
+    UNUSED(dr);
+    *(int *)value = bp_trace_set_enabled(*(int *)value);
+}
+
+static void
+trace_enabled_read(dr_t *dr, void *value)
+{
+    UNUSED(dr);
+    *(int *)value = bp_trace_enabled();
+}
+
+static void
+trace_status_read(dr_t *dr, void *value)
+{
+    UNUSED(dr);
+    *(int *)value = bp_trace_status();
+}
+
+static void
+trace_dropped_read(dr_t *dr, void *value)
+{
+    UNUSED(dr);
+    *(int *)value = bp_trace_dropped();
+}
+/* BP_TRACE_END */
 float bp_ground_crew_audio_volume ;
 static float wing_walker_signal_value;
 bool_t bp_started = B_FALSE;
@@ -602,6 +637,9 @@ stop_pb_handler(XPLMCommandRef cmd, XPLMCommandPhase phase, void *refcon)
     }
 
     (void)bp_stop();
+    /* Faulted motion must finish its stationary handoff first. */
+    if (bp_motion_fault_held())
+        return (1);
     op_complete = B_TRUE;
     if (!slave_mode)
     {
@@ -775,11 +813,13 @@ connect_first_begin(bool_t emergency)
             "and wing-walker rendering are disabled for this session");
     }
 
+    bool_t keep_legacy_plan = bp_legacy_routes() && !emergency &&
+        !bp_cam_is_running() && bp_num_segs() != 0;
     late_plan_requested = B_TRUE;
     (void)bp_cam_stop();
 
-    /* The connected workflow always begins with a fresh in-session route. */
-    if (bp_num_segs())
+    /* Retain a completed legacy pre-plan when its route policy is enabled. */
+    if (!keep_legacy_plan && bp_num_segs())
         bp_delete_all_segs();
 
     if (!bp_start()) {
@@ -995,6 +1035,14 @@ bp_get_lang(void)
     if (conf_get_str(bp_conf, "lang", &c))
         return (c);
     return (acfutils_xplang2code(XPLMGetLanguage()));
+}
+
+bool_t
+bp_coupling_active(void)
+{
+    return slave_mode ||
+        (smartcopilot_present && dr_geti(&smartcopilot_state) != COUPLED_STATE_OFF) ||
+        (sharedflight_present && dr_geti(&sharedflight_state) != COUPLED_STATE_OFF);
 }
 
 static void
@@ -1321,6 +1369,20 @@ XPluginStart(char *name, char *sig, char *desc)
 //    pb_set_override_dr.write_cb = pb_set_override_cb;
 
     XPLMGetVersions(&bp_xp_ver, &bp_xplm_ver, &bp_host_id);
+/* BP_TRACE_BEGIN */
+    dr_cfg_t trace_cfg = {.writable = B_TRUE,
+        .write_cb = trace_enabled_write, .read_cb = trace_enabled_read};
+    dr_create_i_cfg(&trace_enabled_dr, &trace_enabled_value, trace_cfg,
+        "bp/diagnostics/trace_enabled");
+    trace_cfg.writable = B_FALSE;
+    trace_cfg.write_cb = NULL;
+    trace_cfg.read_cb = trace_status_read;
+    dr_create_i_cfg(&trace_status_dr, &trace_status_value, trace_cfg,
+        "bp/diagnostics/trace_status");
+    trace_cfg.read_cb = trace_dropped_read;
+    dr_create_i_cfg(&trace_dropped_dr, &trace_dropped_value, trace_cfg,
+        "bp/diagnostics/trace_dropped_samples");
+/* BP_TRACE_END */
 
     reload_floop_ID = XPLMCreateFlightLoop(&reload_floop);
 
@@ -1330,6 +1392,12 @@ XPluginStart(char *name, char *sig, char *desc)
 PLUGIN_API void
 XPluginStop(void)
 {
+/* BP_TRACE_BEGIN */
+    bp_trace_shutdown();
+    dr_delete(&trace_enabled_dr);
+    dr_delete(&trace_status_dr);
+    dr_delete(&trace_dropped_dr);
+/* BP_TRACE_END */
     ground_ops_ui_fini();
     planner_map_ui_fini();
     cfg_cleanup();
@@ -1386,6 +1454,7 @@ XPluginReceiveMessage(XPLMPluginID from, int msg, void *param)
     {
     case XPLM_MSG_AIRPORT_LOADED:
     case XPLM_MSG_PLANE_LOADED:
+        bp_nosewheel_status_invalidate(BP_NW_AIRCRAFT_RESET);
         /* Force a reinit to re-read aircraft size params */
         smartcopilot_present = dr_find(&smartcopilot_state, "scp/api/ismaster");
         stop_cam_handler(NULL, xplm_CommandEnd, NULL);
@@ -1402,8 +1471,10 @@ XPluginReceiveMessage(XPLMPluginID from, int msg, void *param)
 
     if (msg == XPLM_MSG_PLANE_LOADED)
         (void)ff_a320_intf_init();
-    else if (msg == XPLM_MSG_PLANE_UNLOADED)
+    else if (msg == XPLM_MSG_PLANE_UNLOADED) {
+        bp_nosewheel_status_invalidate(BP_NW_AIRCRAFT_RESET);
         ff_a320_intf_fini();
+    }
 }
 
 static bool_t
@@ -1425,8 +1496,10 @@ bp_priv_enable(void)
     acfutils_xlate_fini();
     xlate_init();
     bp_conf_fini();
-    if (!bp_conf_init())
+    if (!bp_conf_init()) {
+        bp_nosewheel_status_invalidate(BP_NW_INITIALIZATION_FAILED);
         return (0);
+    }
     (void)conf_get_i(bp_conf, BP_INTERFACE_MODE_CONFIG_KEY,
         &saved_interface_mode);
     interface_mode = bp_interface_mode_normalize(saved_interface_mode);
@@ -1562,12 +1635,14 @@ bp_priv_enable(void)
         set_xp11_tug_hidden(B_TRUE);
 
     inited = B_TRUE;
+    bp_nosewheel_status_enable();
 
     free(cachedir);
 
     return (1);
 
 errout:
+    bp_nosewheel_status_invalidate(BP_NW_INITIALIZATION_FAILED);
     if (cachedir != NULL)
         free(cachedir);
     if (airportdb != NULL)
@@ -1584,6 +1659,10 @@ errout:
 static void
 bp_priv_disable(void)
 {
+/* BP_TRACE_BEGIN */
+    bp_trace_reset();
+/* BP_TRACE_END */
+    bp_nosewheel_status_invalidate(BP_NW_PROVIDER_DISABLED);
     if (!inited)
         return;
 
@@ -1656,6 +1735,13 @@ bp_do_reload(float u1, float u2, int u3, void *u4)
     }
     if (reload_rqst)
     {
+        if (bp_started || planner_open || get_pref_widget_status()) {
+            reload_rqst = B_FALSE;
+            logMsg(BP_WARN_LOG "Discarding reload request: BetterPushback "
+                "is no longer idle");
+            return (0);
+        }
+        bp_nosewheel_status_invalidate(BP_NW_CORE_RELOAD);
         bp_priv_disable();
         VERIFY(bp_priv_enable());
         reload_rqst = B_FALSE;
@@ -1665,6 +1751,11 @@ bp_do_reload(float u1, float u2, int u3, void *u4)
 
 void bp_sched_reload(void)
 {
+    if (bp_started || planner_open) {
+        logMsg(BP_WARN_LOG "Ignoring reload request while operation or "
+            "planner is active");
+        return;
+    }
     reload_rqst = B_TRUE;
     ASSERT(reload_floop_ID != NULL);
     XPLMScheduleFlightLoop(reload_floop_ID, -1, 1);
@@ -1678,6 +1769,7 @@ abort_push_handler(XPLMCommandRef cmd, XPLMCommandPhase phase,
     UNUSED(refcon);
     if (phase != xplm_CommandEnd)
         return (0);
+    bp_nosewheel_status_invalidate(BP_NW_HARD_ABORT);
     bp_fini();
     logMsg(BP_INFO_LOG "bp_fini called from abort_push_handler, bp_started = %d", bp_started);
     slave_mode = B_FALSE;

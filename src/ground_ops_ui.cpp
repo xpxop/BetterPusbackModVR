@@ -105,6 +105,7 @@ static bool_t ui_enabled = B_TRUE;
 static bool_t captions_enabled = B_TRUE;
 static bool_t auto_expand_for_actions = B_FALSE;
 static bool_t planner_suspended = B_FALSE;
+static bool_t aircraft_eligible = B_FALSE;
 static bool_t legacy_gate_hidden = B_FALSE;
 static bool_t manual_visibility_override = B_FALSE;
 static bool_t have_float_rect = B_FALSE;
@@ -345,9 +346,13 @@ collect_raw_state(void)
     raw.replan_available = (bp_can_replan() != B_FALSE);
     raw.pause_requested = (bp_pause_is_requested() != B_FALSE);
     raw.pause_held = (bp_pause_is_held() != B_FALSE);
+    raw.motion_fault = bp_motion_fault_reason();
     raw.clear_signal_displayed = bp.clear_signal_gate.displayed;
     raw.clear_signal_acknowledged = bp.clear_signal_gate.acknowledged;
     raw.disconnect_approved = bp.ok2disco != B_FALSE;
+    raw.fast_brake_pedals_wait = raw.operation_active &&
+        bp.fast_brakes_relinquished &&
+        bp.fast_brake_handoff.phase == BP_FAST_BRAKE_WAITING_PEDALS;
     ground_ops_data_format(&data_context, context_now_s(), &data);
     (void)std::snprintf(raw.airport_ident, sizeof(raw.airport_ident), "%s",
         airport_ident);
@@ -409,7 +414,8 @@ refresh_snapshot(void)
             snapshot->action_required ? "required" : "none",
             snapshot->caption_visible ? "active" : "none");
     }
-    if (snapshot->secondary_action != GROUND_OPS_ACTION_END_DISCONNECT)
+    if (snapshot->primary_action != GROUND_OPS_ACTION_END_DISCONNECT &&
+        snapshot->secondary_action != GROUND_OPS_ACTION_END_DISCONNECT)
         end_confirmation_armed = false;
 }
 
@@ -585,7 +591,7 @@ public:
     {
         const char *lang= NULL;
         (void)conf_get_str(bp_conf, "lang", &lang);
-        use_chinese_font = (lang && strcmp(lang, "zh") == 0);
+        use_chinese_font = (lang && strncmp(lang, "zh", 2) == 0);
 
         SetWindowTitle(_("BetterPushback Ground Operations"));
         apply_presentation_contract();
@@ -1297,10 +1303,10 @@ load_rect(const char *left_key, const char *top_key, const char *right_key,
 static void
 load_preferences(void)
 {
-    int saved_presentation = GROUND_OPS_PRESENTATION_HIDDEN;
-    int saved_last_visible = GROUND_OPS_PRESENTATION_PANEL;
     int saved_mode = GROUND_OPS_WINDOW_FLOAT;
     int saved_size = GROUND_OPS_UI_SIZE_STANDARD;
+    int saved_presentation = GROUND_OPS_PRESENTATION_ORB;
+    int saved_last_visible = GROUND_OPS_PRESENTATION_ORB;
 
     /* Interface selection is owned by xplane.c and survives UI reinitialization. */
     captions_enabled = B_TRUE;
@@ -1319,7 +1325,12 @@ load_preferences(void)
         &saved_last_visible);
     presentation = ground_ops_startup_presentation(saved_presentation,
         saved_last_visible);
-    last_visible_presentation = presentation;
+    last_visible_presentation =
+        (saved_last_visible == GROUND_OPS_PRESENTATION_ORB ||
+        saved_last_visible == GROUND_OPS_PRESENTATION_PANEL) ?
+        static_cast<ground_ops_presentation_t>(saved_last_visible) :
+        (presentation == GROUND_OPS_PRESENTATION_HIDDEN ?
+        GROUND_OPS_PRESENTATION_ORB : presentation);
     if (conf_get_i(bp_conf, "ground_ops_window_mode", &saved_mode) &&
         ground_ops_window_mode_valid(saved_mode)) {
         window_mode = static_cast<ground_ops_window_mode_t>(saved_mode);
@@ -1531,8 +1542,9 @@ static bool
 create_window(ground_ops_presentation_t requested)
 {
     ground_ops_rect_t initial_float;
+    bool_t effectively_visible;
 
-    if (!ui_enabled || ground_window != nullptr)
+    if (!ui_enabled || !aircraft_eligible || ground_window != nullptr)
         return (ground_window != nullptr);
     if (!bp_ui_runtime_init())
         return (false);
@@ -1564,9 +1576,14 @@ create_window(ground_ops_presentation_t requested)
         ground_window->SetWindowGeometryOS(os_rect.left, os_rect.top,
             os_rect.right, os_rect.bottom);
     }
-    ground_window->SetVisible(B_TRUE);
+    effectively_visible = ground_ops_window_effectively_visible(true, false,
+        legacy_gate_hidden != B_FALSE,
+        manual_visibility_override != B_FALSE,
+        aircraft_eligible != B_FALSE) ? B_TRUE : B_FALSE;
+    ground_window->SetVisible(effectively_visible);
     reset_performance();
-    logMsg(BP_INFO_LOG "Ground Ops UI shown in %s mode (%s)",
+    logMsg(BP_INFO_LOG "Ground Ops UI %s in %s mode (%s)",
+        effectively_visible ? "shown" : "prepared hidden",
         requested == GROUND_OPS_PRESENTATION_PANEL ? "panel" :
         "compact rail",
         window_mode == GROUND_OPS_WINDOW_POPOUT ? "popout" : "floating");
@@ -1607,7 +1624,8 @@ apply_legacy_visibility(bool_t visible)
     }
 
     effectively_visible = ground_ops_window_effectively_visible(true, false,
-        hidden != B_FALSE, manual_visibility_override != B_FALSE) ?
+        hidden != B_FALSE, manual_visibility_override != B_FALSE,
+        aircraft_eligible != B_FALSE) ?
         B_TRUE : B_FALSE;
     ground_window->SetVisible(effectively_visible);
     if (manager_loop != nullptr) {
@@ -1723,6 +1741,8 @@ process_action(UiAction action)
 
     switch (action) {
     case UiAction::ShowOrb:
+        if (!aircraft_eligible)
+            break;
         ground_ops_auto_expand_note_manual(&auto_expand_state,
             action_required);
         if (ground_window == nullptr)
@@ -1731,6 +1751,8 @@ process_action(UiAction action)
             apply_presentation_geometry(GROUND_OPS_PRESENTATION_ORB, true);
         break;
     case UiAction::ShowPanel:
+        if (!aircraft_eligible)
+            break;
         ground_ops_auto_expand_note_manual(&auto_expand_state,
             action_required);
         if (ground_window == nullptr)
@@ -1739,18 +1761,21 @@ process_action(UiAction action)
             apply_presentation_geometry(GROUND_OPS_PRESENTATION_PANEL, true);
         break;
     case UiAction::RestoreStartupPresentation:
-        if (presentation == GROUND_OPS_PRESENTATION_ORB)
-            (void)create_window(GROUND_OPS_PRESENTATION_ORB);
-        else
-            (void)create_window(GROUND_OPS_PRESENTATION_PANEL);
+        if (!aircraft_eligible)
+            break;
+        if (presentation != GROUND_OPS_PRESENTATION_HIDDEN)
+            (void)create_window(presentation);
         break;
     case UiAction::Hide:
         hide_window("hidden");
         break;
     case UiAction::ToggleVisible:
+        if (!aircraft_eligible)
+            break;
         if (!ground_ops_window_effectively_visible(ground_window != nullptr,
             planner_suspended != B_FALSE, legacy_gate_hidden != B_FALSE,
-            manual_visibility_override != B_FALSE)) {
+            manual_visibility_override != B_FALSE,
+            aircraft_eligible != B_FALSE)) {
             manual_visibility_override = B_TRUE;
             if (ground_window == nullptr)
                 (void)create_window(last_visible_presentation);
@@ -1761,11 +1786,14 @@ process_action(UiAction action)
         }
         break;
     case UiAction::ToggleExpanded:
+        if (!aircraft_eligible)
+            break;
         ground_ops_auto_expand_note_manual(&auto_expand_state,
             action_required);
         if (!ground_ops_window_effectively_visible(ground_window != nullptr,
             planner_suspended != B_FALSE, legacy_gate_hidden != B_FALSE,
-            manual_visibility_override != B_FALSE)) {
+            manual_visibility_override != B_FALSE,
+            aircraft_eligible != B_FALSE)) {
             manual_visibility_override = B_TRUE;
             if (ground_window == nullptr)
                 (void)create_window(GROUND_OPS_PRESENTATION_PANEL);
@@ -1851,7 +1879,8 @@ manager_callback(float elapsed, float elapsed_flight, int counter,
         process_action(action);
     if (ground_ops_window_effectively_visible(ground_window != nullptr,
         planner_suspended != B_FALSE, legacy_gate_hidden != B_FALSE,
-        manual_visibility_override != B_FALSE)) {
+        manual_visibility_override != B_FALSE,
+        aircraft_eligible != B_FALSE)) {
         local_data_poll_elapsed += elapsed;
         if (local_data_poll_elapsed >= LOCAL_DATA_POLL_SECONDS) {
             (void)refresh_local_data_context();
@@ -1860,11 +1889,15 @@ manager_callback(float elapsed, float elapsed_flight, int counter,
         refresh_snapshot();
         const ground_ops_snapshot_t *snapshot = ground_ops_state_get(
             &state_cache);
+        bool suppress_auto_presentation = snapshot != nullptr &&
+            (snapshot->primary_action == GROUND_OPS_ACTION_CALL_TUG ||
+            snapshot->primary_action ==
+            GROUND_OPS_ACTION_CALL_EMERGENCY_TOW);
         ground_ops_auto_presentation_t automatic =
             ground_ops_auto_expand_update(&auto_expand_state,
                 auto_expand_for_actions != B_FALSE, true, presentation,
                 snapshot != nullptr && snapshot->action_required,
-                context_now_s());
+                !suppress_auto_presentation, context_now_s());
         if (automatic == GROUND_OPS_AUTO_PRESENTATION_EXPAND) {
             apply_presentation_geometry(GROUND_OPS_PRESENTATION_PANEL,
                 false);
@@ -1928,10 +1961,10 @@ ground_ops_ui_init(void)
         return (B_TRUE);
 
     load_preferences();
-    /* Startup is always visible, including for a first install or a prior
-     * session that ended with the window hidden. This automatic presentation
-     * is not a pilot visibility override, so the legacy ground-speed gate can
-     * still hide the window while taxiing. */
+    /* Eligible airliners start in the compact presentation, including after a
+     * prior session that ended with the window hidden. The aircraft gate is
+     * fail-closed until main_intf has classified the loaded aircraft. */
+    aircraft_eligible = B_FALSE;
     manual_visibility_override = B_FALSE;
     bp_ui_click_init();
     disconnect_tug_cmd = XPLMFindCommand("BetterPushback/disconnect");
@@ -2025,6 +2058,7 @@ ground_ops_ui_fini(void)
     have_polled_rect = false;
     pending_action = UiAction::None;
     planner_suspended = B_FALSE;
+    aircraft_eligible = B_FALSE;
     legacy_gate_hidden = B_FALSE;
     manual_visibility_override = B_FALSE;
     geometry_poll_elapsed = 0;
@@ -2072,7 +2106,45 @@ ground_ops_ui_is_visible(void)
 {
     return (ground_ops_window_effectively_visible(ground_window != nullptr,
         planner_suspended != B_FALSE, legacy_gate_hidden != B_FALSE,
-        manual_visibility_override != B_FALSE) ? B_TRUE : B_FALSE);
+        manual_visibility_override != B_FALSE,
+        aircraft_eligible != B_FALSE) ? B_TRUE : B_FALSE);
+}
+
+extern "C" void
+ground_ops_ui_set_aircraft_eligible(bool_t eligible)
+{
+    bool_t next = eligible != B_FALSE ? B_TRUE : B_FALSE;
+    bool_t visible;
+
+    if (aircraft_eligible == next)
+        return;
+    aircraft_eligible = next;
+    if (!initialized || !ui_enabled)
+        return;
+
+    if (!aircraft_eligible) {
+        manual_visibility_override = B_FALSE;
+        ground_ops_auto_expand_reset(&auto_expand_state);
+        if (ground_window != nullptr)
+            ground_window->SetVisible(B_FALSE);
+        if (manager_loop != nullptr)
+            XPLMScheduleFlightLoop(manager_loop, 0, 1);
+        logMsg(BP_INFO_LOG "Ground Ops UI hidden: loaded aircraft is not "
+            "eligible for the airliner interface");
+        return;
+    }
+
+    if (ground_window == nullptr) {
+        queue_action(UiAction::RestoreStartupPresentation);
+        return;
+    }
+
+    visible = ground_ops_window_effectively_visible(true,
+        planner_suspended != B_FALSE, legacy_gate_hidden != B_FALSE,
+        manual_visibility_override != B_FALSE, true) ? B_TRUE : B_FALSE;
+    ground_window->SetVisible(visible);
+    if (manager_loop != nullptr)
+        XPLMScheduleFlightLoop(manager_loop, visible ? -1.0f : 0.0f, 1);
 }
 
 extern "C" void
@@ -2153,7 +2225,8 @@ ground_ops_ui_resume_after_planner(void)
     refresh_snapshot();
     visible = ground_ops_window_effectively_visible(true, false,
         legacy_gate_hidden != B_FALSE,
-        manual_visibility_override != B_FALSE) ? B_TRUE : B_FALSE;
+        manual_visibility_override != B_FALSE,
+        aircraft_eligible != B_FALSE) ? B_TRUE : B_FALSE;
     ground_window->SetVisible(visible);
     if (manager_loop != nullptr && visible)
         XPLMScheduleFlightLoop(manager_loop, -1.0f, 1);

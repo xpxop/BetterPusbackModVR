@@ -28,6 +28,9 @@
 #include <acfutils/wav.h>
 
 #include "driving.h"
+/* BP_TOWBAR_BEGIN */
+#include "towbar_kinematics.h"
+/* BP_TOWBAR_END */
 
 #ifdef    __cplusplus
 extern "C" {
@@ -41,6 +44,9 @@ typedef enum {
     LIFT_GRAB,
     /* winch nose gear onto a platform and then lift the platform */
     LIFT_WINCH
+/* BP_TOWBAR_BEGIN */
+    , LIFT_TOWBAR
+/* BP_TOWBAR_END */
 } lift_t;
 
 typedef enum {
@@ -117,6 +123,9 @@ typedef struct {
      *	winched onto the platform.
      */
     double plat_z, plat_h;
+/* BP_TOWBAR_BEGIN */
+    bp_bar_geometry_t bar;
+/* BP_TOWBAR_END */
 
     bool_t anim_debug;    /* animation debugging active */
     bool_t drive_debug;    /* driving debugging active */
@@ -187,6 +196,9 @@ typedef struct {
     dr_t cockpit_window_drs[2];
 
     list_t segs;
+/* BP_TOWBAR_BEGIN */
+    bp_bar_state_t bar;
+/* BP_TOWBAR_END */
 } tug_t;
 
 bool_t tug_glob_init(void);
@@ -195,6 +207,9 @@ void tug_glob_fini(void);
 
 bool_t tug_available(double mtow, double ng_len, double tirrad,
                      unsigned gear_type, const char *arpt, const char *airline);
+/* BP_TUG_SELECTION_BEGIN */
+const char *tug_unavailable_message(void);
+/* BP_TUG_SELECTION_END */
 
 tug_t *tug_alloc_man(const char *tug_name, double tirrad, const char *arpt,
                      const char *airline);
@@ -209,6 +224,8 @@ void tug_set_pos(tug_t *tug, vect2_t pos, double hdg, double spd);
 bool_t tug_drive2point(tug_t *tug, vect2_t dst, double hdg);
 
 void tug_run(tug_t *tug, double d_t, bool_t drive_slow);
+void tug_run_attached(tug_t *tug, double d_t, double factor,
+    double previous_speed);
 
 void tug_anim(tug_t *tug, double d_t, double cur_t);
 

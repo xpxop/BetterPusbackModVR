@@ -164,6 +164,7 @@ msg_init(const char *my_lang, const char *icao, lang_pref_t lang_pref) {
                                       {0}};
     char *msg_dir_name = NULL;
     char cc[3];
+    char base_lang[3];
     const char *radio_dev = NULL;
     bool_t shared_ctx = B_FALSE;
 
@@ -185,17 +186,22 @@ msg_init(const char *my_lang, const char *icao, lang_pref_t lang_pref) {
         case LANG_PREF_MATCH_REAL:
             /*
              * For match real our preference order is:
-             * 1) try "my_lang_CC" for country-local accent of my language
-             * 2) if arpt_lang == my_lang, try "my_lang" for generic
-             *	language fallback
+             * 1) try "base_lang_CC" for a country-local accent
+             * 2) if arpt_lang equals the base language, try the base
+             *    language for generic fallback
              * 3) try "en_CC" for country-local English accent
              * 4) try "en-arpt_lang" for generic English accent of local
-             *	language
+             *    language
              */
+            
+            // Only copy the base language (first two characters) to match_set[1]
+            memcpy(base_lang, my_lang, 2);
+            base_lang[2] = '\0';
+
             snprintf(match_set[0], sizeof(*match_set), "%s_%s",
-                     my_lang, cc);
-            if (strcmp(arpt_lang, my_lang) == 0)
-                strlcpy(match_set[1], my_lang, sizeof(*match_set));
+                        base_lang, cc);
+                if (strcmp(arpt_lang, base_lang) == 0)
+                    strlcpy(match_set[1], base_lang, sizeof(*match_set));
             snprintf(match_set[2], sizeof(*match_set), "en_%s", cc);
             snprintf(match_set[3], sizeof(*match_set), "en-%s", arpt_lang);
             CTASSERT(MAX_MATCHES > 3);

@@ -28,6 +28,7 @@
 #include "acf_outline.h"
 #include "clear_signal_gate.h"
 #include "driving.h"
+#include "fast_brake_handoff.h"
 #include "pushback_step.h"
 #include "tug.h"
 #include "wing_walker.h"
@@ -74,6 +75,7 @@ typedef struct {
  */
 typedef struct {
     vehicle_t veh;            /* our driving params */
+    double automatic_push_speed_factor; /* fixed for this operation */
     acf_t acf;            /* aux params of aircraft gear */
 
     struct {
@@ -96,6 +98,8 @@ typedef struct {
 
     double last_steer;
     double last_force;
+    double motion_integral;    /* Fast PI acceleration, m/s^2 */
+    double motion_brake_force; /* signed physical N; NAN for PI */
     bool_t pause_requested;
     bool_t pause_hold;
     bool_t stop_from_pause_hold;
@@ -105,6 +109,8 @@ typedef struct {
     pushback_step_t step;        /* current PB step */
     double step_start_t;    /* PB step start time */
     double last_voice_t;    /* last voice message start time */
+    bp_fast_brake_handoff_t fast_brake_handoff;
+    bool_t fast_brakes_relinquished;
 
     double reverse_t;    /* when reversing direction */
 
@@ -161,6 +167,28 @@ void bp_boot_init(void);
 
 void bp_shut_fini(void);
 
+/* Version-1 nosewheel status reasons; internal lifecycle API, not a DLL ABI. */
+typedef enum {
+    BP_NW_NONE = 0,
+    BP_NW_NORMAL_COMPLETE = 1,
+    BP_NW_SOFT_END = 2,
+    BP_NW_HARD_ABORT = 3,
+    BP_NW_AIRCRAFT_RESET = 4,
+    BP_NW_PROVIDER_DISABLED = 5,
+    BP_NW_CORE_RELOAD = 6,
+    BP_NW_INITIALIZATION_FAILED = 7,
+    BP_NW_INVALID_GEOMETRY = 8,
+    BP_NW_INVALID_RATE = 9,
+    BP_NW_TIME_RESET = 10,
+    BP_NW_UNSUPPORTED_SLAVE = 11,
+    BP_NW_DEBUG_MODE = 12,
+    BP_NW_CONTRACT_NOT_READY = 13,
+    BP_NW_CONTROLLER_FAILURE = 14
+} bp_nosewheel_status_reason_t;
+
+void bp_nosewheel_status_enable(void);
+void bp_nosewheel_status_invalidate(bp_nosewheel_status_reason_t reason);
+
 bool_t bp_init(void);
 
 void bp_fini(void);
@@ -168,6 +196,9 @@ void bp_fini(void);
 bool_t bp_start(void);
 
 bool_t bp_stop(void);
+
+bool_t bp_motion_fault_held(void);
+const char *bp_motion_fault_reason(void);
 
 bool_t bp_request_pause(void);
 

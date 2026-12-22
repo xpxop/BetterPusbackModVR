@@ -39,8 +39,7 @@ ground_ops_presentation_t
 ground_ops_startup_presentation(int saved_presentation,
     int saved_last_visible)
 {
-    if (saved_presentation == GROUND_OPS_PRESENTATION_ORB ||
-        saved_presentation == GROUND_OPS_PRESENTATION_PANEL) {
+    if (ground_ops_presentation_valid(saved_presentation)) {
         return ((ground_ops_presentation_t)saved_presentation);
     }
     if (saved_last_visible == GROUND_OPS_PRESENTATION_ORB ||
@@ -60,9 +59,9 @@ ground_ops_window_mode_valid(int mode)
 bool
 ground_ops_window_effectively_visible(bool window_exists,
     bool planner_suspended, bool legacy_gate_hidden,
-    bool manual_visibility_override)
+    bool manual_visibility_override, bool aircraft_eligible)
 {
-    return (window_exists && !planner_suspended &&
+    return (aircraft_eligible && window_exists && !planner_suspended &&
         (manual_visibility_override || !legacy_gate_hidden));
 }
 
@@ -307,7 +306,7 @@ ground_ops_auto_presentation_t
 ground_ops_auto_expand_update(ground_ops_auto_expand_state_t *state,
     bool enabled, bool window_visible,
     ground_ops_presentation_t presentation, bool action_required,
-    double now)
+    bool allow_expansion, double now)
 {
     bool continue_action_cycle;
 
@@ -325,7 +324,8 @@ ground_ops_auto_expand_update(ground_ops_auto_expand_state_t *state,
             state->action_active = true;
             if (continue_action_cycle)
                 return (GROUND_OPS_AUTO_PRESENTATION_NONE);
-            if (presentation == GROUND_OPS_PRESENTATION_ORB)
+            if (allow_expansion &&
+                presentation == GROUND_OPS_PRESENTATION_ORB)
                 return (GROUND_OPS_AUTO_PRESENTATION_EXPAND);
         }
         return (GROUND_OPS_AUTO_PRESENTATION_NONE);

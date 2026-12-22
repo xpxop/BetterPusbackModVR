@@ -44,27 +44,27 @@ deleting the separately stored push-route slots.
 
 Ground Operations can be shown as a compact five-orb stage rail, expanded into
 the complete status and action panel, or popped out as a native X-Plane window
-and moved to another monitor. It opens automatically when BetterPushback
-connects to the simulator, restoring the last visible compact or expanded
-presentation. A first-time install, or an older hidden state without visible
-presentation history, opens expanded. The pilot can then show or hide it
-normally. Outside an active operation it automatically hides while the aircraft
-is taxiing and returns when the aircraft stops on the ground. An explicit pilot
-Show command can keep it visible while moving. During an automatic push,
+and moved to another monitor. It opens automatically in the compact
+presentation when BetterPushback connects to the simulator, regardless of its
+last presentation. The pilot can expand, show, or hide it normally. Outside an
+active operation it automatically hides while the aircraft is taxiing and
+returns when the aircraft stops on the ground. An explicit pilot Show command
+can keep it visible while moving. During an automatic push,
 **Pause/Resume** retains
 the accepted route and steering state, while **End operation** stops safely and
 continues through the normal disconnect sequence at the current position.
 The Preferences window offers Standard, Large, and Extra-large interface sizes;
 each selection scales the full layout and its controls together with the text.
 The global **Auto-expand for pilot actions** preference lets the pilot leave
-Ground Operations compact: a newly required action expands the panel, and an
-automatic one-second delay collapses only that automatically opened panel after
-the action is complete. While this preference is enabled, completing a pilot
-action collapses an expanded panel regardless of whether the plugin or the
-pilot expanded it. Hidden windows are not changed.
+Ground Operations compact: a newly required action expands the panel, except
+for **Call tug** and **Call tow back**. An automatic one-second delay collapses
+only that automatically opened panel after the action is complete. While this
+preference is enabled, completing a pilot action collapses an expanded panel
+regardless of whether the plugin or the pilot expanded it. Hidden windows are
+not changed.
 The checkbox takes effect immediately; Save preferences keeps it for later
 simulator starts.
-The global **Auto disconnect when done** preference can complete the
+The per-aircraft **Auto disconnect when done** preference can complete the
 post-push disconnect and final clear-signal acknowledgement without another
 pilot input after the requested parking brake has been set. The normal tug
 lowering, separation, side-clear movement, audio, and signal timing are retained.
@@ -265,8 +265,41 @@ vertically between 20% and 80% of the selected monitor.
 
 Ground Operations presents disconnect/reconnect and clear-signal actions in
 the panel. Legacy mode restores the original shortcut windows and its original
-disconnect/reconnect buttons. Enabling the global **Auto disconnect when done**
+disconnect/reconnect buttons. Enabling **Auto disconnect when done** for the aircraft
 preference completes the post-push actions automatically in either mode.
+
+### Optional legacy routes and Fast Ground Handling
+
+**Legacy route recall** is a separate, default-off preference for both
+interfaces. It recalls and saves routes using the original position/heading
+cache without the newer gate-slot dialogs. Existing in-session plans are
+retained when calling the tug. Emergency Tow remains session-only, and the
+newer gate-route slots are not changed by this option.
+
+**Fast Ground Handling** independently skips artificial waits and timed handling
+animations, not tug travel, towing or required pilot acknowledgements. On
+aircraft with a hydraulic parking-brake valve, its brake handoff stops BPB's
+pedal-brake writes after confirmation, then waits for both pedal readbacks to
+fall below the existing threshold while the valve remains closed. Aircraft
+with a mechanically locked/common brake retain the normal BPB hold through the
+immediate lowering animation because their selected parking brake legitimately
+retains master-cylinder pressure. Losing the parking brake restores BPB's hold.
+
+**Pushback speed** is an independent global preference below Fast Ground
+Handling: Normal (1x), 1.5x or 2x, with Normal as the default. Save preferences
+to retain the selection; it is captured when the next operation starts.
+It speeds up automatic towing and pushback, including curves, acceleration
+and deceleration. X-Plane's simulation speed and parking-brake checks do
+not change. Manual towing, tug approach/departure and handling animations
+are not sped up. Grip and braking distance can limit the time saved.
+
+The old **Classic Mode** preset is retired. Existing enabled Classic settings
+are migrated once to Legacy magic squares, automatic completion, marshaller
+off and Legacy route recall on; existing explicit values of the new settings
+are retained. The Fast setting is retained independently. Fast and Legacy route
+recall remain global and are saved through Preferences. Auto disconnect follows
+the upstream per-aircraft setting, falling back to the previous global value
+when no aircraft-specific value exists.
 
 The global build script is located here and is called '```build_release```'.
 Once you have the pre-requisite build packages installed, simply run:

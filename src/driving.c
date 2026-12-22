@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <errno.h>
+#include <float.h>
 
 #include <acfutils/helpers.h>
 #include <acfutils/math.h>
@@ -37,6 +38,9 @@
 
 #include "driving.h"
 #include "xplane.h"
+/* BP_TRACE_BEGIN */
+#include "trace.h"
+/* BP_TRACE_END */
 
 #define    SEG_TURN_MULT        0.9    /* leave 10% for oversteer */
 #define    MIN_TURN_RADIUS        1.5    /* in case the aircraft is tiny */
@@ -72,11 +76,13 @@ static int compute_segs_impl(const vehicle_t *veh, vect2_t start_pos,
 
 static double turn_run_speed(const vehicle_t *veh, list_t *segs, double rhdg,
                              double radius, bool_t backward, const seg_t *next,
-                             bool_t *out_decelerating);
+                             bool_t *out_decelerating,
+                             const drive_speed_limits_t *limits);
 
 static double straight_run_speed(const vehicle_t *veh, list_t *segs,
                                  double rmng_d, bool_t backward, const seg_t *next,
-                                 bool_t *out_decelerating);
+                                 bool_t *out_decelerating,
+                                 const drive_speed_limits_t *limits);
 
 static int
 construct_segs_oblique(const vehicle_t *veh, vect2_t start_pos,
@@ -425,20 +431,25 @@ drive_on_line(const vehicle_pos_t *pos, const vehicle_t *veh,
     *speed_out = speed;
 
     *last_mis_hdg = mis_hdg;
+/* BP_TRACE_BEGIN */
+    bp_trace_route(mis_hdg, rhdg, overcorrecting, steer, speed,
+        line_start.x, line_start.y, line_hdg, fixed_pos.x, fixed_pos.y);
+/* BP_TRACE_END */
 }
 
 static double
 next_seg_speed(const vehicle_t *veh, list_t *segs, const seg_t *next,
-               bool_t cur_backward) {
+               bool_t cur_backward, const drive_speed_limits_t *limits) {
     if (next != NULL && next->backward == cur_backward) {
         if (next->type == SEG_TYPE_STRAIGHT) {
             return (straight_run_speed(veh, segs, next->len,
-                                       next->backward, list_next(segs, next), NULL));
+                                       next->backward, list_next(segs, next), NULL,
+                                       limits));
         } else {
             return (turn_run_speed(veh, segs,
-                                   rel_hdg(next->start_hdg, next->end_hdg),
+                                   fabs(rel_hdg(next->start_hdg, next->end_hdg)),
                                    next->turn.r, next->backward,
-                                   list_next(segs, next), NULL));
+                                   list_next(segs, next), NULL, limits));
         }
     } else {
         /*
@@ -458,10 +469,11 @@ next_seg_speed(const vehicle_t *veh, list_t *segs, const seg_t *next,
  */
 static double
 turn_run_speed(const vehicle_t *veh, list_t *segs, double rhdg, double radius,
-               bool_t backward, const seg_t *next, bool_t *out_decelerating) {
+               bool_t backward, const seg_t *next, bool_t *out_decelerating,
+               const drive_speed_limits_t *limits) {
     double rmng_d = (2 * M_PI * radius) * (rhdg / 360.0);
     double spd = straight_run_speed(veh, segs, rmng_d,
-                                    backward, next, out_decelerating);
+                                    backward, next, out_decelerating, limits);
     double rmng_t = rmng_d / spd;
     double ang_vel = rhdg / rmng_t;
     double centr_accel;
@@ -495,12 +507,15 @@ turn_run_speed(const vehicle_t *veh, list_t *segs, double rhdg, double radius,
  */
 static double
 straight_run_speed(const vehicle_t *veh, list_t *segs, double rmng_d,
-                   bool_t backward, const seg_t *next, bool_t *out_decelerating) {
+                   bool_t backward, const seg_t *next, bool_t *out_decelerating,
+                   const drive_speed_limits_t *limits) {
     double next_spd, cruise_spd, spd, crawl_spd;
     double ts[2];
 
-    next_spd = next_seg_speed(veh, segs, next, backward);
-    cruise_spd = (backward ? veh->max_rev_spd : veh->max_fwd_spd);
+    next_spd = next_seg_speed(veh, segs, next, backward, limits);
+    cruise_spd = (limits != NULL ?
+        (backward ? limits->rev_mps : limits->fwd_mps) :
+        (backward ? veh->max_rev_spd : veh->max_fwd_spd));
     crawl_spd = CRAWL_SPEED(bp_xp_ver, veh);
 
     if (rmng_d < crawl_spd)
@@ -614,10 +629,10 @@ turn_run(const vehicle_pos_t *pos, const vehicle_t *veh, const seg_t *seg,
                   3, B_TRUE, last_mis_hdg, d_t, out_steer, out_speed);
 }
 
-bool_t
-drive_segs(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
+static bool_t
+drive_segs_impl(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
            double *last_mis_hdg, double d_t, double *out_steer, double *out_speed,
-           bool_t *out_decelerating) {
+           bool_t *out_decelerating, const drive_speed_limits_t *limits) {
     seg_t *seg = list_head(segs);
     vect2_t fixed_pos = veh_pos2fixed_pos(pos, veh);
 
@@ -628,7 +643,8 @@ drive_segs(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
         double len = vect2_dotprod(vect2_sub(fixed_pos, seg->start_pos),
                                    dir);
         double speed = straight_run_speed(veh, segs, seg->len - len,
-                                          seg->backward, list_next(segs, seg), out_decelerating);
+                                          seg->backward, list_next(segs, seg), out_decelerating,
+                                          limits);
         double hdg = (!seg->backward ? seg->start_hdg :
                       normalize_hdg(seg->start_hdg + 180));
 
@@ -649,7 +665,8 @@ drive_segs(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
         double end_brg = fabs(rel_hdg(end_hdg, dir2hdg(
                 vect2_sub(fixed_pos, seg->end_pos))));
         double speed = turn_run_speed(veh, segs, ABS(rhdg), seg->turn.r,
-                                      seg->backward, list_next(segs, seg), out_decelerating);
+                                      seg->backward, list_next(segs, seg), out_decelerating,
+                                      limits);
 
         /*
          * Segment complete when we are past the end_pos point
@@ -671,6 +688,74 @@ drive_segs(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
     *out_steer = STEER_GATE(*out_steer, veh->max_steer);
 
     return (B_TRUE);
+}
+
+bool_t
+drive_segs(const vehicle_pos_t *pos, const vehicle_t *veh, list_t *segs,
+    double *last_mis_hdg, double d_t, double *out_steer, double *out_speed,
+    bool_t *out_decelerating)
+{
+    return drive_segs_impl(pos, veh, segs, last_mis_hdg, d_t, out_steer,
+        out_speed, out_decelerating, NULL);
+}
+
+bool_t
+drive_segs_with_speed_limits(const vehicle_pos_t *pos, const vehicle_t *veh,
+    list_t *segs, double *last_mis_hdg, double d_t, double *out_steer,
+    double *out_speed, bool_t *out_decelerating,
+    const drive_speed_limits_t *limits)
+{
+    return drive_segs_impl(pos, veh, segs, last_mis_hdg, d_t, out_steer,
+        out_speed, out_decelerating, limits);
+}
+
+bool_t
+drive_route_envelope(const vehicle_pos_t *pos, const vehicle_t *veh,
+    const list_t *segs, double factor, double actual_mps, double requested_mps,
+    double steer_deg, double mass_kg, double force_cap_n, double last_force_n,
+    motion_envelope_t *out)
+{
+    const seg_t *head = list_head(segs);
+    motion_envelope_t e;
+    double distance = 0;
+
+    if (head == NULL || !isfinite(pos->pos.x) || !isfinite(pos->pos.y) ||
+        !isfinite(pos->hdg) || !isfinite(veh->fixed_z_off) ||
+        !motion_envelope_begin(&e, head->backward ? -1 : 1, factor,
+        actual_mps, requested_mps, steer_deg, mass_kg, force_cap_n,
+        last_force_n))
+        return B_FALSE;
+    const vect2_t fixed = veh_pos2fixed_pos(pos, veh);
+    if (!isfinite(fixed.x) || !isfinite(fixed.y))
+        return B_FALSE;
+    const seg_t *seg;
+    for (seg = head; seg != NULL && seg->backward == head->backward;
+        seg = list_next(segs, seg)) {
+        if (!isfinite(seg->end_pos.x) || !isfinite(seg->end_pos.y) ||
+            !isfinite(seg->end_hdg))
+            return B_FALSE;
+        if (seg->type == SEG_TYPE_STRAIGHT) {
+            if (!motion_envelope_straight(&distance, e.direction, seg->len,
+                seg->start_pos.x, seg->start_pos.y, seg->start_hdg,
+                seg == head, fixed.x, fixed.y))
+                return B_FALSE;
+        } else if (seg->type == SEG_TYPE_TURN) {
+            double omega = seg->backward ? veh->max_rev_ang_vel :
+                veh->max_fwd_ang_vel;
+            if (!motion_envelope_curve(&e, &distance, factor, omega,
+                veh->max_centr_accel, seg->start_pos.x, seg->start_pos.y,
+                seg->start_hdg, seg->end_hdg, seg->turn.r, seg->turn.right,
+                seg == head, fixed.x, fixed.y))
+                return B_FALSE;
+        } else {
+            return B_FALSE;
+        }
+    }
+    if (!motion_envelope_bound(&e, distance, factor * CRAWL_SPEED(bp_xp_ver,
+        veh), seg != NULL ? MOTION_BOUND_REVERSE : MOTION_BOUND_END))
+        return B_FALSE;
+    *out = e;
+    return B_TRUE;
 }
 
 double
@@ -695,22 +780,88 @@ ang_vel_speed_limit(const vehicle_t *veh, double steer, double speed) {
     return (speed);
 }
 
+#define ROUTE_PROJECTION_MAX_PASSES 4
+#define ROUTE_PROJECTION_EPSILON_M 0.01
+
+static bool_t
+route_projection_geo_valid(geo_pos2_t p) {
+    return (isfinite(p.lat) && isfinite(p.lon) &&
+        fabs(p.lat) <= 90 && fabs(p.lon) <= 180);
+}
+
+static bool_t
+route_projection_local_valid(double x, double y, double z) {
+    return (isfinite(x) && isfinite(y) && isfinite(z) &&
+        fabs(x) <= FLT_MAX && fabs(y) <= FLT_MAX && fabs(z) <= FLT_MAX);
+}
+
+static bool_t
+geo_to_terrain_local(XPLMProbeRef probe, geo_pos2_t geo, vect2_t *out) {
+    double x, y, z;
+
+    if (!route_projection_geo_valid(geo))
+        return (B_FALSE);
+    XPLMWorldToLocal(geo.lat, geo.lon, 0, &x, &y, &z);
+    if (!route_projection_local_valid(x, y, z))
+        return (B_FALSE);
+    for (unsigned i = 0; i < ROUTE_PROJECTION_MAX_PASSES; i++) {
+        XPLMProbeInfo_t hit = {.structSize = sizeof(hit)};
+        double lat, lon, alt, nx, ny, nz;
+
+        if (XPLMProbeTerrainXYZ(probe, x, 0, z, &hit) != xplm_ProbeHitTerrain ||
+            !route_projection_local_valid(hit.locationX, hit.locationY,
+                hit.locationZ))
+            return (B_FALSE);
+        XPLMLocalToWorld(hit.locationX, hit.locationY, hit.locationZ,
+            &lat, &lon, &alt);
+        if (!route_projection_geo_valid(GEO_POS2(lat, lon)) || !isfinite(alt))
+            return (B_FALSE);
+        XPLMWorldToLocal(geo.lat, geo.lon, alt, &nx, &ny, &nz);
+        if (!route_projection_local_valid(nx, ny, nz))
+            return (B_FALSE);
+        /* Re-probe the corrected location before accepting convergence. */
+        if (i > 0 && hypot(nx - x, nz - z) <= ROUTE_PROJECTION_EPSILON_M) {
+            *out = VECT2(nx, -nz);
+            return (B_TRUE);
+        }
+        x = nx;
+        z = nz;
+    }
+    return (B_FALSE);
+}
+
 /* Converts a seg_t from using geographic to local coordinates */
-void
+bool_t
 seg_world2local(seg_t *seg) {
-    double unused;
+    vect2_t start, end;
+    double length = 0;
 
     if (seg->have_local_coords)
-        return;
+        return (B_TRUE);
+    if (!seg->have_world_coords ||
+        !route_projection_geo_valid(seg->start_pos_geo) ||
+        !route_projection_geo_valid(seg->end_pos_geo))
+        return (B_FALSE);
 
-    XPLMWorldToLocal(seg->start_pos_geo.lat, seg->start_pos_geo.lon, 0,
-                     &seg->start_pos.x, &unused, &seg->start_pos.y);
-    XPLMWorldToLocal(seg->end_pos_geo.lat, seg->end_pos_geo.lon, 0,
-                     &seg->end_pos.x, &unused, &seg->end_pos.y);
-    /* X-Plane's Z axis is flipped to ours */
-    seg->start_pos.y = -seg->start_pos.y;
-    seg->end_pos.y = -seg->end_pos.y;
+    XPLMProbeRef probe = XPLMCreateProbe(xplm_ProbeY);
+    if (probe == NULL)
+        return (B_FALSE);
+    bool_t ok = geo_to_terrain_local(probe, seg->start_pos_geo, &start) &&
+        geo_to_terrain_local(probe, seg->end_pos_geo, &end);
+    XPLMDestroyProbe(probe);
+    if (!ok)
+        return (B_FALSE);
+    if (seg->type == SEG_TYPE_STRAIGHT) {
+        length = vect2_dist(start, end);
+        if (!isfinite(length))
+            return (B_FALSE);
+    }
+    seg->start_pos = start;
+    seg->end_pos = end;
+    if (seg->type == SEG_TYPE_STRAIGHT)
+        seg->len = length;
     seg->have_local_coords = B_TRUE;
+    return (B_TRUE);
 }
 
 /* Converts a seg_t from using local to geographic coordinates */
@@ -1020,6 +1171,31 @@ route_save(const list_t *segs) {
     routes_free(t);
 }
 
+static bool_t
+route_copy_local(const list_t *source, list_t *destination) {
+    list_t staged;
+    seg_t *copy;
+
+    ASSERT(list_head(destination) == NULL);
+    list_create(&staged, sizeof(seg_t), offsetof(seg_t, node));
+    for (seg_t *s = list_head(source); s; s = list_next(source, s)) {
+        copy = safe_calloc(1, sizeof(*copy));
+        memcpy(copy, s, sizeof(*copy));
+        memset(&copy->node, 0, sizeof(copy->node));
+        if (!seg_world2local(copy)) {
+            free(copy);
+            while ((copy = list_remove_head(&staged)) != NULL)
+                free(copy);
+            list_destroy(&staged);
+            return (B_FALSE);
+        }
+        list_insert_tail(&staged, copy);
+    }
+    list_move_tail(destination, &staged);
+    list_destroy(&staged);
+    return (B_TRUE);
+}
+
 /*
  * Given a start position and heading, attempts to reload the driving
  * segments used last from this position. The resulting segments are
@@ -1043,16 +1219,71 @@ route_load(geo_pos2_t start_pos, double start_hdg, list_t *segs) {
 
     r = avl_find(t, &srch, NULL);
     if (r != NULL) {
-        for (seg_t *seg = list_head(&r->segs); seg != NULL;
-             seg = list_next(&r->segs, seg)) {
-            seg_t *seg2 = safe_calloc(1, sizeof(*seg2));
-            memcpy(seg2, seg, sizeof(*seg2));
-            seg_world2local(seg2);
-            list_insert_tail(segs, seg2);
-        }
+        if (!route_copy_local(&r->segs, segs))
+            logMsg(BP_WARN_LOG "Saved route projection failed");
     }
 
     routes_free(t);
+}
+
+static bool_t
+legacy_route_matches(const route_t *route, const route_t *anchor) {
+    return (vect3_dist(route->pos_ecef, anchor->pos_ecef) <= 30 &&
+        fabs(rel_hdg(route->hdg, anchor->hdg)) <= 10);
+}
+
+static route_t *
+legacy_route_find(avl_tree_t *table, const route_t *anchor) {
+    route_t *best = NULL;
+    double best_distance = INFINITY;
+
+    /* Keep 1.14's strict AVL ordering; apply 1.13 tolerances separately. */
+    for (route_t *route = avl_first(table); route != NULL;
+        route = AVL_NEXT(table, route)) {
+        double distance = vect3_dist(route->pos_ecef, anchor->pos_ecef);
+        if (legacy_route_matches(route, anchor) && distance < best_distance) {
+            best = route;
+            best_distance = distance;
+        }
+    }
+    return (best);
+}
+
+void
+route_save_legacy(const list_t *segs) {
+    avl_tree_t *table;
+    route_t *saved, *route, *next;
+
+    ASSERT(list_head(segs) != NULL);
+    table = routes_load();
+    saved = route_alloc(table, segs);
+    for (route = avl_first(table); route != NULL; route = next) {
+        next = AVL_NEXT(table, route);
+        if (route != saved && legacy_route_matches(route, saved)) {
+            avl_remove(table, route);
+            route_free(route);
+        }
+    }
+    (void) routes_store(table);
+    routes_free(table);
+}
+
+void
+route_load_legacy(geo_pos2_t start_pos, double start_hdg, list_t *segs) {
+    avl_tree_t *table;
+    route_t anchor = {0}, *route;
+
+    ASSERT3P(list_head(segs), ==, NULL);
+    table = routes_load();
+    anchor.pos_ecef = geo2ecef_mtr(
+        GEO_POS3(start_pos.lat, start_pos.lon, 0), &wgs84);
+    anchor.hdg = start_hdg;
+    route = legacy_route_find(table, &anchor);
+    if (route != NULL) {
+        if (!route_copy_local(&route->segs, segs))
+            logMsg(BP_WARN_LOG "Saved route projection failed");
+    }
+    routes_free(table);
 }
 
 void
