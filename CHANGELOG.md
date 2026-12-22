@@ -4,14 +4,42 @@ All notable changes to the BetterPushback VR fork
 ([xpxop/BetterPusbackModVR](https://github.com/xpxop/BetterPusbackModVR)).
 
 The fork is based on upstream
-[olivierbutler/BetterPusbackMod](https://github.com/olivierbutler/BetterPusbackMod)
-`main` at commit `86c04e3` ("rework pref window", the 1.16 beta). Version
+[olivierbutler/BetterPusbackMod](https://github.com/olivierbutler/BetterPusbackMod):
+`main` at `86c04e3` (the 1.16 beta) up to v1.16-vr.6, and
+`fast-ground-handling` at `7e72c12` (v1.18) from v1.18-vr.1. Version
 numbers are `<upstream version>-vr.<fork release>`. Every release ships
 Windows (x64) and Linux (x64) builds; there is no macOS build.
 
 Stand procedures are for flight simulation only. You are responsible for the
 procedure you choose: check it against your ATC instructions and the rules of
 your online network.
+
+## [v1.18-vr.1] – unreleased
+
+Synchronised with upstream `fast-ground-handling` (v1.18).
+
+### Added (upstream)
+- Fast Ground Handling: optional skipping of artificial waits and
+  animations.
+- Optional automatic pushback speed factors.
+- Optional legacy route recall (position and heading cache, without
+  gate-slot selection).
+- TEVY articulated towbar tug with driver animation, and tug model
+  selection.
+- Simplified Chinese translation and voices.
+- Opt-in runtime pushback diagnostics.
+
+### Fixed (upstream)
+- Steering direction symmetry and route end reference point.
+- Brake state during the Fast Ground Handling handoff.
+- Recalled routes are projected at terrain height.
+- Memory freed after reading the aircraft and doors configuration.
+
+### Changed
+- Preferences window in tabs (upstream). The map planner settings
+  ("Pushback planner view", "Auto-load stand default procedure") are in
+  the User interface tab.
+- The update check still uses this fork's releases.
 
 ## [v1.16-vr.6] – 2026-12-05
 
@@ -133,6 +161,7 @@ First release of the fork.
   inside the plugin writes a backtrace to `Log.txt`.
 - Unit tests for the new modules (`tests/run_all_tests.sh`).
 
+[v1.18-vr.1]: https://github.com/xpxop/BetterPusbackModVR/releases/tag/v1.18-vr.1
 [v1.16-vr.6]: https://github.com/xpxop/BetterPusbackModVR/releases/tag/v1.16-vr.6
 [v1.16-vr.5]: https://github.com/xpxop/BetterPusbackModVR/releases/tag/v1.16-vr.5
 [v1.16-vr.4]: https://github.com/xpxop/BetterPusbackModVR/releases/tag/v1.16-vr.4
