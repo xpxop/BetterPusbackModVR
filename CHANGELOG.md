@@ -14,7 +14,7 @@ Stand procedures are for flight simulation only. You are responsible for the
 procedure you choose: check it against your ATC instructions and the rules of
 your online network.
 
-## [v1.18-vr.1] – unreleased
+## [v1.18-vr.1] – 2026-12-23 (pre-release)
 
 Synchronised with upstream `fast-ground-handling` (v1.18 and later
 fixes, `d3a5ece`).
@@ -55,6 +55,13 @@ fixes, `d3a5ece`).
   ("Pushback planner view", "Auto-load stand default procedure") are in
   the User interface tab.
 - The update check still uses this fork's releases.
+
+### Known issues
+- The TEVY towbar tug can fail with "Towbar tug cannot reach the aircraft
+  tow pin" (seen with the Zibo 737-800X; upstream issue
+  [#92](https://github.com/olivierbutler/BetterPusbackMod/issues/92)).
+  Workaround: select a lift tug, e.g. AST-3F, under Preferences >
+  Settings related to the current aircraft > Tug model.
 
 ## [v1.16-vr.6] – 2026-12-05
 

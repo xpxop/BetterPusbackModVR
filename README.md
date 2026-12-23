@@ -137,7 +137,7 @@ window, so the whole pushback can be planned and executed in VR.
   **Heading up** to follow the aircraft.
 - Saved-route choices for the current stand appear as buttons on the map.
 
-**Preferences > Pushback planner view** selects the planner:
+**Preferences > User interface > Pushback planner view** selects the planner:
 
 | Setting | Planner |
 | --- | --- |
@@ -162,7 +162,7 @@ aircraft cannot turn as tightly as written.
   handling manuals) go into
   `plugins/BetterPushback/data/pushback_procedures/<ICAO>.txt`. The format is
   described in `README.txt` in that folder, with examples in `EXAMPLE.txt`.
-- **Preferences > Auto-load stand default procedure** loads the first matching
+- **Preferences > User interface > Auto-load stand default procedure** loads the first matching
   procedure when the map planner opens.
 
 ### Crash reports
