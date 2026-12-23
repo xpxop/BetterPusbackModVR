@@ -15,6 +15,7 @@ python3 "$test_dir/run_reload_safety_tests.py"
 python3 "$test_dir/run_aircraft_visibility_tests.py"
 python3 "$test_dir/run_runtime_trace_tests.py"
 python3 "$test_dir/run_attached_motion_tests.py"
+python3 "$test_dir/run_tug_failure_plan_tests.py"
 
 for runner in \
     run_airport_cache_manifest_tests.sh \
