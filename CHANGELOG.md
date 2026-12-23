@@ -46,6 +46,9 @@ fixes, `d3a5ece`).
 - An accepted pre-planned route (including "use once") is kept when the
   tug is connected first, instead of requiring a new plan after the
   connection.
+- An accepted route is also kept when a tug fails before connecting (for
+  example "Towbar tug cannot reach the aircraft tow pin"), so the next tug
+  request uses it. Tug failures are now logged.
 
 ### Changed
 - Preferences window in tabs (upstream). The map planner settings
