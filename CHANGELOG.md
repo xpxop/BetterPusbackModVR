@@ -6,7 +6,7 @@ All notable changes to the BetterPushback VR fork
 The fork is based on upstream
 [olivierbutler/BetterPusbackMod](https://github.com/olivierbutler/BetterPusbackMod):
 `main` at `86c04e3` (the 1.16 beta) up to v1.16-vr.6, and
-`fast-ground-handling` at `7e72c12` (v1.18) from v1.18-vr.1. Version
+`fast-ground-handling` at `d3a5ece` (v1.18 and later) from v1.18-vr.1. Version
 numbers are `<upstream version>-vr.<fork release>`. Every release ships
 Windows (x64) and Linux (x64) builds; there is no macOS build.
 
@@ -16,7 +16,8 @@ your online network.
 
 ## [v1.18-vr.1] – unreleased
 
-Synchronised with upstream `fast-ground-handling` (v1.18).
+Synchronised with upstream `fast-ground-handling` (v1.18 and later
+fixes, `d3a5ece`).
 
 ### Added (upstream)
 - Fast Ground Handling: optional skipping of artificial waits and
@@ -27,7 +28,9 @@ Synchronised with upstream `fast-ground-handling` (v1.18).
   nearest stand on the airport map and may show a neighbouring stand's
   procedures; the setting's tooltip says so.
 - TEVY articulated towbar tug with driver animation, and tug model
-  selection.
+  selection stored per aircraft.
+- Routes that exceed the aircraft's steering limits are rejected in the
+  planner.
 - Simplified Chinese translation and voices.
 - Opt-in runtime pushback diagnostics.
 
@@ -36,6 +39,13 @@ Synchronised with upstream `fast-ground-handling` (v1.18).
 - Brake state during the Fast Ground Handling handoff.
 - Recalled routes are projected at terrain height.
 - Memory freed after reading the aircraft and doors configuration.
+- Assertion after a plugin reload in the aircraft type check used by the
+  Ground Operations panel.
+
+### Fixed
+- An accepted pre-planned route (including "use once") is kept when the
+  tug is connected first, instead of requiring a new plan after the
+  connection.
 
 ### Changed
 - Preferences window in tabs (upstream). The map planner settings
