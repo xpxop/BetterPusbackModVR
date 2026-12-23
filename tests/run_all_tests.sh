@@ -5,13 +5,14 @@ set -eu
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 # Upstream tests not run in this fork:
-# - run_pushback_speed_tests.py, run_nosewheel_status_tests.py and
-#   run_translation_catalog_tests.sh also fail on upstream
-#   fast-ground-handling (7e72c12).
-# - run_towbar_tests.py requires bp_cam.c, cfg.cpp and xplane.c to be
-#   unchanged from upstream; the map planner modifies them.
+# - run_pushback_speed_tests.py and run_translation_catalog_tests.sh also
+#   fail on upstream fast-ground-handling (d3a5ece).
+# - run_towbar_tests.py and run_route_feasibility_tests.py require
+#   bp_cam.c, cfg.cpp or xplane.c to match upstream source; the map
+#   planner modifies them.
 
 python3 "$test_dir/run_reload_safety_tests.py"
+python3 "$test_dir/run_aircraft_visibility_tests.py"
 python3 "$test_dir/run_runtime_trace_tests.py"
 python3 "$test_dir/run_attached_motion_tests.py"
 
@@ -43,6 +44,9 @@ python3 "$test_dir/wing_walker_asset_test.py"
 
 printf 'Running Fast parking-brake controller integration tests\n'
 python3 "$test_dir/run_fast_brake_controller_tests.py"
+
+printf 'Running nosewheel animation producer contract tests\n'
+python3 "$test_dir/run_nosewheel_status_tests.py"
 
 printf 'Running optional legacy route recall/save regression tests\n'
 python3 "$test_dir/run_classic_route_tests.py"
