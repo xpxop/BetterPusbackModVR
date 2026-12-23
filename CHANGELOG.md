@@ -23,7 +23,9 @@ Synchronised with upstream `fast-ground-handling` (v1.18).
   animations.
 - Optional automatic pushback speed factors.
 - Optional legacy route recall (position and heading cache, without
-  gate-slot selection).
+  gate-slot selection). When enabled, stand default procedures use the
+  nearest stand on the airport map and may show a neighbouring stand's
+  procedures; the setting's tooltip says so.
 - TEVY articulated towbar tug with driver animation, and tug model
   selection.
 - Simplified Chinese translation and voices.

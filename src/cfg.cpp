@@ -163,7 +163,10 @@ const char *save_prefs_tooltip = "Save current preferences to disk.";
 const char *legacy_routes_tooltip =
     "Automatically recall and save routes using the original position and "
     "heading cache, without gate-slot selection or replacement dialogs. "
-    "The newer saved gate slots remain unchanged.";
+    "The newer saved gate slots remain unchanged. "
+    "Stand default procedures then use the nearest stand on the airport "
+    "map and may show the procedures of a neighbouring stand: check the "
+    "route before accepting it.";
 const char *fast_ground_handling_tooltip =
     "Skip artificial ground handling waits and animations, including "
     "disconnect after parking brake set. Does not change towing speed; "
