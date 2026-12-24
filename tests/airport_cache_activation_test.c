@@ -172,6 +172,7 @@ static bool_t ground_ops_ui_is_enabled(void) { return ui_enabled; }
 static bool_t ground_ops_ui_init(void)
 { assert(tug_live && !ui_live && !cache_ready_value); ++ui_inits; ui_live = 1; return ui_ok; }
 static void ground_ops_ui_fini(void) { if (ui_live) { ui_live = 0; ++ui_finis; } }
+static void planner_map_ui_fini(void) {}
 static void bp_cam_cancel(void)
 {
     assert(inited && airportdb);

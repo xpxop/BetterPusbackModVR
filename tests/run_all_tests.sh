@@ -6,7 +6,7 @@ test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 # Upstream tests not run in this fork:
 # - run_pushback_speed_tests.py and run_translation_catalog_tests.sh also
-#   fail on upstream fast-ground-handling (d3a5ece).
+#   fail on upstream fast-ground-handling (c20c029).
 # - run_towbar_tests.py and run_route_feasibility_tests.py require
 #   bp_cam.c, cfg.cpp or xplane.c to match upstream source; the map
 #   planner modifies them.

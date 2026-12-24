@@ -1,5 +1,6 @@
 /* This fixture compiles as C++ to exercise the real SettingsWindow method. */
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
