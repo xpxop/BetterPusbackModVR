@@ -6,13 +6,36 @@ All notable changes to the BetterPushback VR fork
 The fork is based on upstream
 [olivierbutler/BetterPusbackMod](https://github.com/olivierbutler/BetterPusbackMod):
 `main` at `86c04e3` (the 1.16 beta) up to v1.16-vr.6, and
-`fast-ground-handling` at `d3a5ece` (v1.18 and later) from v1.18-vr.1. Version
+`fast-ground-handling` (v1.18 and later) from v1.18-vr.1 (`c20c029` since
+v1.18-vr.2). Version
 numbers are `<upstream version>-vr.<fork release>`. Every release ships
 Windows (x64) and Linux (x64) builds; there is no macOS build.
 
 Stand procedures are for flight simulation only. You are responsible for the
 procedure you choose: check it against your ATC instructions and the rules of
 your online network.
+
+## [v1.18-vr.2] – 2026-12-24 (pre-release)
+
+Synchronised with upstream `fast-ground-handling` (`c20c029`). The
+pre-plan fixes from v1.18-vr.1 are now part of upstream
+([#90](https://github.com/olivierbutler/BetterPusbackMod/pull/90)).
+
+### Changed (upstream)
+- Faster airport initialisation: a persistent airport and ramp catalog
+  inside the plugin replaces the airport database startup path.
+- Manual steering with the TEVY articulated towbar tug is stable in both
+  directions.
+
+### Fixed (upstream)
+- The TEVY towbar tug gets enough room on the long approach to line up
+  with the tow pin ("Towbar tug cannot reach the aircraft tow pin",
+  [#92](https://github.com/olivierbutler/BetterPusbackMod/issues/92)).
+
+### Fixed
+- A route kept after a tug failure keeps its legacy route recall
+  protection, so a saved route that was rejected for the current aircraft
+  is not overwritten.
 
 ## [v1.18-vr.1] – 2026-12-23 (pre-release)
 
@@ -56,7 +79,7 @@ fixes, `d3a5ece`).
   the User interface tab.
 - The update check still uses this fork's releases.
 
-### Known issues
+### Known issues (fixed in v1.18-vr.2)
 - The TEVY towbar tug can fail with "Towbar tug cannot reach the aircraft
   tow pin" (seen with the Zibo 737-800X; upstream issue
   [#92](https://github.com/olivierbutler/BetterPusbackMod/issues/92)).
